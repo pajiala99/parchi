@@ -101,10 +101,9 @@ CloudFront serves the dashboard from a private S3 bucket (Origin Access Control)
 | **Cost** | Tesseract: ≈ $0.10 per 1,000 documents (Lambda time and requests). Textract: ≈ $10 (~99% OCR). ≈ $0 while idle |
 
 The accuracy figure is a smoke test, not a benchmark: the samples are synthetic and the heuristics were written
-against them. Run `local/evaluate.py` to
-reproduce the table.
+against them. Run `local/evaluate.py` to reproduce the table.
 
-## Engineering decisions worth talking about
+## Engineering decisions
 
 - **Event-driven, not request-driven.** The API only hands out upload URLs and reads results; the heavy work happens off the request path, triggered by S3 → SQS. A slow OCR run never times out a browser request.
 - **Why a queue between S3 and Lambda.** S3 can invoke Lambda directly, but OCR is the slow, limited step (Textract accepts only a few requests per second; Tesseract needs CPU and memory). SQS absorbs bursts, retries with a delay and keeps failures in a dead-letter queue instead of dropping them; Lambda's event source mapping scales workers with the queue, capped at five.
@@ -180,8 +179,9 @@ CI (GitHub Actions) runs ruff, cfn-lint, pytest and the frontend tests and build
 
 | | |
 |---|---|
-| [docs/REPORT.md](docs/REPORT.md) · [PDF](docs/REPORT.pdf) | the course report: problem, cloud concepts, architecture, reliability, security, cost, testing |
-| [docs/DEMO.md](docs/DEMO.md) | a 5-minute demo script for the viva, with answers to likely questions |
+| [Project report (PDF)](docs/submission/05-Project-Report.pdf) | the course report, 5 pages: architecture, the AWS deployment, results |
+| [docs/REPORT.md](docs/REPORT.md) · [PDF](docs/REPORT.pdf) | a longer design report from before the deployment: cloud concepts, reliability, security, cost, testing |
+| [docs/DEMO.md](docs/DEMO.md) | a 5-minute demo script, with answers to likely questions |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | deployment, AWS Academy notes, troubleshooting, teardown |
 
 ## Project layout

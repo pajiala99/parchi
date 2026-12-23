@@ -1,5 +1,8 @@
 # Serverless Event-Driven Document Processing Pipeline on AWS
 
+> Written on 12 November 2026, before the team deployed Parchi on AWS Academy. The [submitted report](submission/05-Project-Report.pdf) and the
+> [README](../README.md) describe what ran there: Tesseract in a container-image Lambda, 4.6 to 7.3 seconds a bill.
+
 **Project report — UCS531 Cloud Computing**
 Department of Computer Science and Engineering, Thapar Institute of Engineering & Technology, Patiala
 
