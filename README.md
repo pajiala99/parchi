@@ -1,4 +1,4 @@
-# 🧾 Parchi — serverless, event-driven document processing on AWS
+# Parchi: serverless, event-driven document processing on AWS
 
 *Parchi (पर्ची) means a slip of paper in Hindi: the fee receipt, pharmacy bill or invoice everyone keeps in a drawer.*
 
@@ -6,12 +6,12 @@
 
 UCS531 Cloud Computing project · Thapar Institute of Engineering & Technology, Patiala.
 
-**Live:** [d2b1610gcclou3.cloudfront.net](https://d2b1610gcclou3.cloudfront.net) (CloudFront, the full AWS stack) and
-[parchi-theta.vercel.app](https://parchi-theta.vercel.app) (the same dashboard on Vercel, proxying `/api` to that stack).
-Running in an AWS Academy sandbox. The worker Lambda reads bills with the open-source **Tesseract** OCR, packaged
-with it as a container image in Amazon ECR, because Academy accounts cannot call Amazon Textract. Any bill photo or
-PDF works. Academy wipes the sandbox when a lab session ends, so the site can show "API offline" until it is
-rebuilt with one command ([how](#live-deployment-aws-academy)).
+**Deployed on AWS for the course evaluation, offline between lab sessions.** The full stack ran in an AWS Academy
+sandbox and filed a bill in 4.6 to 7.3 seconds. Academy deletes every resource when a lab session ends; one command
+[brings the stack back](#deployment-on-aws-academy). The dashboard stays up at
+[parchi-theta.vercel.app](https://parchi-theta.vercel.app) and shows "API offline" until then. The worker Lambda reads
+bills with the open-source **Tesseract** OCR, packaged with it as a container image in Amazon ECR, because Academy
+accounts cannot call Amazon Textract.
 
 Upload a bill and a chain of managed AWS services reads it, checks it, files it and emails you a confirmation.
 **No server exists at any point**: S3 fires an event, SQS queues it, a Lambda function reads the bill with OCR
@@ -30,7 +30,7 @@ emulator and opens the dashboard ([details](#run-it-locally)).
 What it covers, end to end:
 
 - **Event-driven serverless architecture**: presigned uploads straight to S3, S3 → SQS → Lambda, nothing running between events
-- **Pluggable OCR**: open-source Tesseract inside a container-image Lambda (live), or Amazon Textract AnalyzeExpense, chosen by one deploy parameter
+- **Pluggable OCR**: open-source Tesseract inside a container-image Lambda (what we deployed), or Amazon Textract AnalyzeExpense, chosen by one deploy parameter
 - **Reliability**: idempotent processing under at-least-once delivery, per-message retries, a dead-letter queue with alarms
 - **Real document understanding for Indian bills**: lakh-grouped rupees, CGST + SGST, GSTIN checksums, totals that must reconcile, an explainable fee-receipt / medical-bill / invoice classifier
 - **Security and cost controls**: least-privilege IAM per function, private encrypted buckets, daily upload caps in a DynamoDB transaction, a budget alert
@@ -59,7 +59,7 @@ flowchart LR
 2. **Upload straight to S3.** The file never passes through API Gateway or Lambda: no payload limit, no compute billed for transfers.
 3. **S3 fires an event** into an **SQS queue** that buffers bursts and retries failures; after three failed attempts the event moves to a **dead-letter queue** and an alarm fires.
 4. **Lambda scales with the queue**: batches of up to five, at most five copies at once, which keeps the OCR step within its limits.
-5. **OCR reads the bill.** Live, the worker is a **container image in ECR** that carries **Tesseract**; Parchi turns its words and confidences into vendor, date, totals, tax lines and line items. With `--ocr-engine textract`, **Textract AnalyzeExpense** does this step instead. Either way Parchi picks the right candidates (Grand Total over "Total Qty", CGST + SGST added up).
+5. **OCR reads the bill.** As deployed, the worker is a **container image in ECR** that carries **Tesseract**; Parchi turns its words and confidences into vendor, date, totals, tax lines and line items. With `--ocr-engine textract`, **Textract AnalyzeExpense** does this step instead. Either way Parchi picks the right candidates (Grand Total over "Total Qty", CGST + SGST added up).
 6. **Checked and filed**: GSTIN mod-36 checksum, subtotal + tax = total, a plausible date; anything doubtful is flagged for review. One conditional write files it in DynamoDB.
 7. **SNS emails you.** One topic serves everyone; each subscription has a **filter policy** on the `owner` message attribute, so you only get your own confirmations.
 
@@ -79,7 +79,7 @@ CloudFront serves the dashboard from a private S3 bucket (Origin Access Control)
 | **Lambda** (Python 3.13, arm64) | 3 API functions + 1 worker (container image) | pay per request; Graviton costs less per GB-second |
 | **ECR** | stores the worker's Docker image with Tesseract | Lambda runs images up to 10 GB, enough for an OCR engine |
 | **API Gateway** HTTP API | 11 routes, throttled, JSON access logs | cheaper and simpler than REST APIs for this use |
-| **Textract** AnalyzeExpense (optional) | reads receipts and invoices | purpose-built for bills; not available in AWS Academy, so the live stack uses Tesseract |
+| **Textract** AnalyzeExpense (optional) | reads receipts and invoices | purpose-built for bills; not available in AWS Academy, so the deployed stack uses Tesseract |
 | **DynamoDB** on-demand | documents, profiles, daily quotas (TTL) | single-table design; conditional writes give idempotency |
 | **SNS** | confirmation emails | filter policies give per-user delivery from one topic |
 | **CloudFront** | HTTPS, caching, one origin for site + API | edge locations in India (PriceClass_200) |
@@ -93,7 +93,7 @@ CloudFront serves the dashboard from a private S3 bucket (Origin Access Control)
 
 | | |
 |---|---|
-| **Upload → filed** (live on AWS, Tesseract in Lambda) | 4.6 – 7.3 s per bill (OCR 3.8 – 6 s); ~15 s on a cold start |
+| **Upload → filed** (on AWS, Tesseract in Lambda) | 4.6 – 7.3 s per bill (OCR 3.8 – 6 s); ~15 s on a cold start |
 | **Upload → filed** (offline stack, Tesseract OCR) | 0.2 – 0.5 s per bill; median ≈ 0.4 s |
 | **Fields read correctly** (6 synthetic bills × 6 fields, Tesseract) | 36 / 36: type, vendor, date, reference, total, tax |
 | **Hardest sample** | a tilted, blurred, noisy phone photo of a pharmacy bill: all 6 fields correct |
@@ -150,9 +150,9 @@ scripts/deploy.sh -r us-east-1 --lambda-role arn:aws:iam::<account>:role/LabRole
 
 The worker image is built with Docker, so Docker Desktop must be running.
 
-### Live deployment (AWS Academy)
+### Deployment on AWS Academy
 
-The live stack (`parchi-dev`, `us-east-1`) runs in an AWS Academy sandbox with `--lambda-role LabRole --ocr-engine tesseract`.
+The stack (`parchi-dev`, `us-east-1`) is deployed in an AWS Academy sandbox with `--lambda-role LabRole --ocr-engine tesseract`.
 S3, SQS, Lambda, ECR, DynamoDB, SNS, API Gateway, CloudFront and CloudWatch are all real; Academy blocks Textract and
 Budgets, hence Tesseract. **The sandbox deletes every resource when a lab session ends**, so before a demo:
 
