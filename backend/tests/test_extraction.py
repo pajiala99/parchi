@@ -214,7 +214,7 @@ def test_line_items_sum_check():
     assert {c["name"]: c["ok"] for c in bad["checks"]}["line_items_sum"] is False
 
 
-def test_dates_and_merged_columns_do_not_become_quantities_or_rates():
+def test_dates_codes_and_row_numbers_stay_out_of_items():
     lines = [
         "SHOP",
         "Item Batch Exp Qty Rate Amount",
@@ -223,4 +223,15 @@ def test_dates_and_merged_columns_do_not_become_quantities_or_rates():
     ]
     (item,) = parse_lines(lines).line_items
     assert item.description == "Azithromycin 500 Tab"
+    # OCR glued "1 118.50" together; it is cut only where quantity x rate gives the amount.
+    assert (item.quantity, item.unit_price, item.amount) == (Decimal("1"), Decimal("118.50"), Decimal("118.50"))
+    lines[2] = "Azithromycin 500 Tab AZ771 05/27 1119.50 118.50"
+    (item,) = parse_lines(lines).line_items
     assert item.quantity is None and item.unit_price is None and item.amount == Decimal("118.50")
+    numbered = ["SHOP", "# Description HSN Qty Rate Amount"]
+    numbered += ["1. Computer Kit 8GB 8471 2 7,450.00 14,900.00", "2 USB-C Hub 7-in-1 8473 1 2,499.00 2,499.00"]
+    items = parse_lines([*numbered, "Grand Total 17,399.00"]).line_items
+    assert [(i.description, i.quantity) for i in items] == [
+        ("Computer Kit 8GB", Decimal("2")),
+        ("USB-C Hub 7-in-1", Decimal("1")),
+    ]

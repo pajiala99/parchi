@@ -13,6 +13,12 @@ _CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 GSTIN_RE = re.compile(r"(?<![A-Z0-9])(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])(?![A-Z0-9])")
 _VALID_STATES = set(range(1, 39)) | {97, 99}
 
+# Look-alikes that OCR mixes up. Most places in a GSTIN take only digits or only
+# letters, so there the format itself says which of the two was printed.
+_TOKEN_RE = re.compile(r"(?<![A-Z0-9])[A-Z0-9]{15}(?![A-Z0-9])")
+_AS_DIGIT = str.maketrans("OQDILZSGB", "000112568")
+_AS_LETTER = str.maketrans("012568", "OIZSGB")
+
 
 def checksum_char(first14: str) -> str:
     total = 0
@@ -37,6 +43,30 @@ def is_valid_gstin(value: str | None) -> bool:
     return checksum_char(gstin[:14]) == gstin[14]
 
 
+def _undo_misreads(token: str) -> str:
+    """Put right what the format rules out: O3AAFCK7781M1Z2 -> 03AAFCK7781M1Z2."""
+    return (
+        token[:2].translate(_AS_DIGIT)
+        + token[2:7].translate(_AS_LETTER)
+        + token[7:11].translate(_AS_DIGIT)
+        + token[11].translate(_AS_LETTER)
+        + token[12]  # a digit or a letter: nothing to go by
+        + token[13].translate(_AS_LETTER)
+        + token[14]
+    )
+
+
 def find_gstins(text: str) -> list[str]:
-    """Candidate GSTINs in reading order (format-valid; checksum not required)."""
-    return [m.group(1) for m in GSTIN_RE.finditer(text.upper())]
+    """Candidate GSTINs in reading order.
+
+    A format-valid one counts whatever its checksum says (a failure is worth
+    showing); one that had to be put right counts only if the checksum agrees.
+    """
+    found = []
+    for match in _TOKEN_RE.finditer(text.upper()):
+        token = match.group()
+        if GSTIN_RE.fullmatch(token):
+            found.append(token)
+        elif is_valid_gstin(repaired := _undo_misreads(token)):
+            found.append(repaired)
+    return found

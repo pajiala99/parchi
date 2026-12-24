@@ -89,6 +89,11 @@ def test_gstin():
     assert not is_valid_gstin("40AAPFU0939F1Z" + checksum_char("40AAPFU0939F1Z"))  # no state 40
     assert not is_valid_gstin(None)
     assert find_gstins("GSTIN 03AABCS1234K1ZQ buyer 03BCDPN4410Q1ZL") == ["03AABCS1234K1ZQ", "03BCDPN4410Q1ZL"]
+    assert find_gstins("GSTIN 03AABCS1234K1ZX") == ["03AABCS1234K1ZX"]  # a wrong checksum is shown, not hidden
+    # OCR misreads that the format rules out are put right, if the checksum then agrees.
+    assert find_gstins("GSTIN: O3AAFCK7781M1Z2") == ["03AAFCK7781M1Z2"]
+    assert find_gstins("GSTIN: 03AA8CSI234K12Q") == ["03AABCS1234K1ZQ"]
+    assert find_gstins("GSTIN: O3AAFCK7781M1Z3, order no. ABCDE1234567890") == []
 
 
 PHARMACY = """SANJEEVANI MEDICOS

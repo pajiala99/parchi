@@ -59,6 +59,7 @@ _TAX_TOTAL = re.compile(r"\btotal\s*(?:tax|gst)\b|\bgst\s*total\b", re.I)
 _TAX_PART = re.compile(r"\b(?:cgst|sgst|utgst|igst|vat|cess)\b", re.I)
 _ITEM_HEADER = re.compile(r"\b(?:item|description|particulars|medicine|product|service|fee\s*head|details)\b", re.I)
 _COLUMN_WORDS = re.compile(r"\b(?:qty|quantity|rate|amount|amt|price|mrp|value)\b", re.I)
+_SERIAL_COLUMN = re.compile(r"^\W*(?:#|s(?:r|l)?\.?\s*no\b|(?:sr|sl|no)\b)", re.I)  # "#", "S.No", "Sr"
 _RECEIVER = re.compile(
     r"\b(?:patient(?:'s)?(?:\s*name)?|student(?:'s)?(?:\s*name)?|name\s+of\s+(?:the\s+)?(?:student|patient)"
     r"|received\s+(?:with\s+thanks\s+)?from|bill(?:ed)?\s+to|customer(?:\s*name)?|buyer)\s*[:\-]\s*(?P<name>.+)",
@@ -68,6 +69,8 @@ _RECEIVER_STOP = re.compile(
     r"\s{2,}|\s+(?:roll|age|sex|dr\.?|doctor|ph|mob|gstin|date|uhid|enrol\w*|programme|class)\b", re.I
 )
 _CODE_TOKEN = re.compile(r"^(?:[A-Z]{0,3}\d[\dA-Z\-/]*|\d+[./-]\d+(?:[./-]\d+)?)$", re.I)
+# Looks like a code but is part of the item's name: "8GB", "9g", "7-in-1".
+_SIZE_TOKEN = re.compile(r"^(?:\d+(?:\.\d+)?(?:mc?g|gm?|kg|ml|l|[mgt]b|[cm]?m|w|v|mah|hz)|\d+-in-\d+)$", re.I)
 
 
 def _letters(text: str) -> int:
@@ -195,11 +198,23 @@ def _description(tokens: list[str]) -> str:
         if not token:
             end -= 1
             continue
+        if _SIZE_TOKEN.match(token):
+            break
         if _amounts(token) or _CODE_TOKEN.match(token) or re.fullmatch(r"[x×*@#\-–|]+", token, re.I):
             end -= 1
             continue
         break
     return " ".join(tokens[:end]).strip(" -|:.")
+
+
+def _unglue(merged: Decimal, amount: Decimal) -> tuple[Decimal, Decimal] | None:
+    """OCR can glue the quantity to the rate ("1 118.50" -> "1118.50"): cut where the amount proves it right."""
+    digits = f"{merged:.2f}"
+    for cut in range(1, min(4, len(digits) - 3)):
+        quantity, rate = Decimal(digits[:cut]), Decimal(digits[cut:])
+        if quantity * rate == amount:
+            return quantity, rate
+    return None
 
 
 def _line_items(lines: list[Line]) -> list[LineItem]:
@@ -208,6 +223,7 @@ def _line_items(lines: list[Line]) -> list[LineItem]:
         None,
     )
     start = header + 1 if header is not None else 0
+    numbered = header is not None and _SERIAL_COLUMN.search(lines[header].text)
     items = []
     for line in lines[start:]:
         text = _respace(line.text)  # amount positions below index into this same string
@@ -223,6 +239,8 @@ def _line_items(lines: list[Line]) -> list[LineItem]:
             continue
         tokens = line.text.split()
         description = _description(tokens)
+        if numbered:
+            description = re.sub(r"^\d{1,3}\s*[.):|]?\s+", "", description)
         if len(description) < 2 or _letters(description) < 2:
             continue
         amount = amounts[-1].value
@@ -233,8 +251,8 @@ def _line_items(lines: list[Line]) -> list[LineItem]:
         qty_match = re.search(r"(?<![\w.,/-])(\d{1,3})(?:\s*[x×])?\s*$", tail.strip())
         if qty_match:
             quantity = Decimal(qty_match.group(1))
-        if unit_price is not None and unit_price > amount:
-            unit_price = None  # a rate can't exceed the line amount: OCR merged two columns
+        if unit_price is not None and unit_price > amount:  # a rate can't exceed the amount: two columns merged
+            quantity, unit_price = _unglue(unit_price, amount) or (quantity, None)
         if unit_price is not None and quantity is None and amounts[-2].value == amount:
             unit_price = None
         items.append(LineItem(description=description[:200], quantity=quantity, unit_price=unit_price, amount=amount))
