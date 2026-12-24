@@ -6,16 +6,16 @@
   --card: #fffdf6;
   --ink: #1d1a16;
   --ink-2: #4a443b;
-  --muted: #7b7366;
+  --muted: #6a6256;
   --line: #e2d9c6;
   --line-2: #cbbfa6;
-  --stamp: #c2410c;
+  --stamp: #b43a0a;
   --stamp-soft: #fae2d4;
   --pen: #1f3d8f;
   --pen-soft: #e4e9f7;
   --ok: #2f6b3a;
   --ok-soft: #e0edda;
-  --warn: #9a5b07;
+  --warn: #935606;
   --warn-soft: #f7e8cb;
   --err: #a8261d;
   --err-soft: #f5dbd6;
@@ -59,6 +59,25 @@
 html,
 body {
   margin: 0;
+}
+
+html {
+  scroll-padding-top: 80px; /* clear of the sticky header */
+}
+
+/* read out by screen readers, not shown */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+main:focus {
+  outline: none; /* it takes the focus after a page change; it is not a control */
 }
 
 body {
@@ -166,6 +185,7 @@ textarea {
   border-radius: 999px;
   text-decoration: none;
   font-size: 14px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -263,6 +283,36 @@ textarea {
 
 .drop-title {
   font: 500 20px/1.2 var(--serif);
+}
+
+.with-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .with-touch {
+    display: inline;
+  }
+  .with-mouse {
+    display: none;
+  }
+}
+
+.offline {
+  padding: 24px 26px;
+  border-color: var(--line-2);
+}
+
+.offline p {
+  color: var(--ink-2);
+  margin: 10px 0 16px;
+  max-width: 60ch;
+}
+
+.offline-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .drop-icon {
@@ -452,7 +502,7 @@ textarea {
 .tab .count {
   font-family: var(--mono);
   font-size: 11px;
-  opacity: 0.7;
+  opacity: 0.85;
   margin-left: 4px;
 }
 
@@ -683,7 +733,7 @@ a.row:hover {
 }
 
 .chart h3,
-.panel h3 {
+.panel h2 {
   font: 500 17px/1.3 var(--serif);
   margin: 0 0 12px;
 }
@@ -745,8 +795,13 @@ a.row:hover {
 /* ---------------------------------------------------------- detail view */
 
 .crumbs {
-  margin: 22px 0 10px;
+  margin: 18px 0 6px;
   font-size: 14px;
+}
+
+.crumbs a {
+  display: inline-block;
+  padding: 4px 0;
 }
 
 .detail-head {
@@ -906,8 +961,15 @@ a.row:hover {
 }
 
 .slip-head {
-  padding-right: 140px;
   min-height: 64px;
+}
+
+/* keeps the text clear of the stamp, and lets it use the full width below */
+.slip-head::before {
+  content: "";
+  float: right;
+  width: 140px;
+  height: 58px;
 }
 
 .fields {
@@ -917,9 +979,13 @@ a.row:hover {
   margin: 18px 0 6px;
 }
 
-.fields dt {
+.fields dt,
+.fields label {
   color: var(--muted);
   font-size: 13px;
+}
+
+.fields dt {
   padding: 7px 0;
   border-bottom: 1px dotted var(--line-2);
 }
@@ -942,6 +1008,17 @@ a.row:hover {
 .fields dd.big .value {
   font: 500 26px/1.1 var(--mono);
   letter-spacing: -0.02em;
+}
+
+form.fields {
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.form-actions {
+  grid-column: 2;
+  display: flex;
+  gap: 8px;
 }
 
 .fields input,
@@ -971,13 +1048,12 @@ a.row:hover {
 }
 
 .signals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   margin-top: 6px;
 }
 
 .signal {
+  display: inline-block;
+  margin: 0 6px 6px 0;
   font-size: 12px;
   background: var(--paper-2);
   border-radius: 6px;
@@ -1072,6 +1148,15 @@ table.items .r {
   text-align: right;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-left: 14px;
+}
+
+/* "2 × ₹32.00" under the item, where there is no room for the two columns */
+table.items .each {
+  display: none;
+  font: 12.5px var(--mono);
+  color: var(--muted);
 }
 
 .timeline {
@@ -1159,27 +1244,33 @@ details.raw pre {
 
 /* ------------------------------------------------------------- drawer */
 
-.scrim {
+.drawer {
   position: fixed;
-  inset: 0;
+  inset: 0 0 0 auto;
+  width: min(440px, 100%);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: var(--card);
+  box-shadow: -20px 0 40px -20px rgba(0, 0, 0, 0.35);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  animation: slide 0.22s ease-out;
+}
+
+.drawer::backdrop {
   background: rgba(20, 16, 10, 0.35);
-  z-index: 40;
   animation: fade 0.2s;
 }
 
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(440px, 100%);
-  background: var(--card);
-  z-index: 50;
-  box-shadow: -20px 0 40px -20px rgba(0, 0, 0, 0.35);
+.drawer-body {
+  min-height: 100%;
   padding: 22px 24px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  animation: slide 0.22s ease-out;
 }
 
 .drawer h2 {
@@ -1240,6 +1331,10 @@ details.raw pre {
 
 .close {
   float: right;
+  width: 36px;
+  height: 36px;
+  margin: -4px -8px 0 0;
+  padding: 0;
   border: 0;
   background: none;
   font-size: 22px;
@@ -1276,6 +1371,9 @@ details.raw pre {
 .arch {
   padding: 18px;
   margin: 20px 0;
+}
+
+.arch-scroll {
   overflow-x: auto;
 }
 
@@ -1327,7 +1425,7 @@ details.raw pre {
 }
 
 .arch .step-text {
-  fill: #fff;
+  fill: var(--card);
   font: 700 11px var(--mono);
 }
 
@@ -1355,7 +1453,7 @@ details.raw pre {
   height: 26px;
   border-radius: 50%;
   background: var(--stamp);
-  color: #fff;
+  color: var(--card);
   display: grid;
   place-items: center;
   font: 700 12px var(--mono);
@@ -1381,6 +1479,7 @@ table.cost th {
 table.cost .r {
   text-align: right;
   font-family: var(--mono);
+  white-space: nowrap;
 }
 
 table.cost tr.total td {
@@ -1422,15 +1521,29 @@ footer a {
   .preview {
     position: static;
   }
+  /* two lines a bill: name and amount, details and status */
   .row {
-    grid-template-columns: 34px minmax(0, 1fr) 110px;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    row-gap: 4px;
   }
-  .row .vendor,
-  .row .date,
-  .row.header > :nth-child(n + 3):not(:last-child) {
-    display: none;
+  .row > .type-dot,
+  .row > .file {
+    grid-row: 1 / span 2;
   }
   .row .amount {
+    grid-area: 1 / 3;
+  }
+  .row > :last-child {
+    grid-area: 2 / 3;
+    justify-self: end;
+  }
+  .row.header + .row {
+    border-top: 0;
+  }
+  .row.header,
+  .row .vendor,
+  .row .date,
+  .row.fresh::after {
     display: none;
   }
 }
@@ -1441,8 +1554,44 @@ footer a {
     padding-left: 16px;
     padding-right: 16px;
   }
+  .topbar-inner {
+    gap: 10px;
+  }
+  .nav {
+    gap: 2px;
+  }
+  .nav a,
+  .nav button {
+    padding: 7px 9px;
+  }
   .hero h1 {
     font-size: 31px;
+  }
+  .search {
+    flex: 1;
+  }
+  .arch svg {
+    min-width: 900px; /* scrolls sideways, at a size one can read */
+  }
+  .detail-head .actions {
+    margin-left: 0;
+  }
+  .form-actions {
+    grid-column: 1;
+    margin-top: 6px;
+  }
+  form.fields {
+    gap: 4px;
+  }
+  form.fields label {
+    margin-top: 6px;
+  }
+  table.items .wide,
+  .file .wide {
+    display: none;
+  }
+  table.items .each {
+    display: block;
   }
   .brand-sub,
   .env {
@@ -1454,6 +1603,31 @@ footer a {
   .fields dt {
     border-bottom: 0;
     padding-bottom: 0;
+  }
+}
+
+@media (max-width: 370px) {
+  .topbar-inner {
+    gap: 6px;
+    padding-left: 12px;
+    padding-right: 8px;
+  }
+  .brand-mark {
+    font-size: 22px;
+  }
+  .nav a,
+  .nav button {
+    padding: 7px;
+    font-size: 13px;
+  }
+}
+
+/* iPhones zoom the page in when a smaller text box is tapped */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

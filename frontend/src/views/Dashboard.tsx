@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type DocType, type Health, ocrName, type Stats, uploadFile } from "../api";
+import { Offline } from "../components/Offline";
 import { PipelineStrip } from "../components/Pipeline";
 import { Uploader } from "../components/Uploader";
 import {
@@ -36,7 +37,7 @@ const TYPE_BADGE: Record<DocType, string> = { FEE_RECEIPT: "FR", MEDICAL_BILL: "
 // Survives navigating to a document and back: which documents this browser uploaded.
 const uploadedHere = new Set<string>();
 
-export function Dashboard({ health }: { health: Health | null }) {
+export function Dashboard({ health, offline }: { health: Health | null; offline: boolean }) {
   const [uploads, setUploads] = useState<LocalUpload[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -122,8 +123,12 @@ export function Dashboard({ health }: { health: Health | null }) {
             Upload a fee receipt, medical bill or invoice. S3 fires an event, a Lambda function asks {ocrName(health?.engine)}{" "}
             to read it, the fields are checked and filed in DynamoDB, and SNS emails you a confirmation.
           </p>
-          <Uploader maxBytes={maxBytes} onFiles={start} onReject={setNotice} />
-          {notice && <div className="notice err">{notice}</div>}
+          {offline ? <Offline /> : <Uploader maxBytes={maxBytes} onFiles={start} onReject={setNotice} />}
+          {notice && (
+            <div className="notice err" role="alert">
+              {notice}
+            </div>
+          )}
         </div>
         <StatsPanel stats={stats.data} />
       </section>
@@ -132,6 +137,7 @@ export function Dashboard({ health }: { health: Health | null }) {
         doc={latest}
         uploadedHere={latest ? uploadedHere.has(latest.documentId) : false}
         engine={health?.engine ?? ""}
+        offline={offline}
       />
 
       <div className="ledger-head">
@@ -165,13 +171,20 @@ export function Dashboard({ health }: { health: Health | null }) {
         </div>
         {uploads.map((upload) => (
           <div className="row" key={upload.id}>
-            <span className="type-dot t-none">↑</span>
+            <span className="type-dot t-none" aria-hidden="true">
+              ↑
+            </span>
             <span className="file">
               <strong>{upload.name}</strong>
               {upload.error ? (
                 <span style={{ color: "var(--err)" }}>{upload.error}</span>
               ) : (
-                <span className="progress" aria-label="Upload progress">
+                <span
+                  className="progress"
+                  role="progressbar"
+                  aria-label={`Uploading ${upload.name}`}
+                  aria-valuenow={Math.round(upload.progress * 100)}
+                >
                   <span style={{ width: `${Math.round(upload.progress * 100)}%` }} />
                 </span>
               )}
@@ -190,14 +203,14 @@ export function Dashboard({ health }: { health: Health | null }) {
           const stage = stageOf(doc.status, uploadedHere.has(doc.documentId));
           return (
             <a className={`row${fresh.has(doc.documentId) ? " fresh" : ""}`} href={`#/doc/${doc.documentId}`} key={doc.documentId}>
-              <span className={`type-dot t-${doc.docType ?? "none"}`} title={doc.docType ? DOC_TYPES[doc.docType].label : ""}>
+              <span className={`type-dot t-${doc.docType ?? "none"}`} aria-hidden="true">
                 {doc.docType ? TYPE_BADGE[doc.docType] : "··"}
               </span>
               <span className="file">
                 <strong>{doc.fileName}</strong>
                 <span>
-                  {doc.docType ? DOC_TYPES[doc.docType].label : "Not read yet"} · {relativeTime(doc.createdAt)}
-                  {doc.timings?.totalMs != null && ` · filed in ${duration(doc.timings.totalMs)}`}
+                  {doc.docType ? DOC_TYPES[doc.docType].label : stage === "failed" ? "Could not be read" : "Not read yet"} · {relativeTime(doc.createdAt)}
+                  {doc.timings?.totalMs != null && <span className="wide"> · filed in {duration(doc.timings.totalMs)}</span>}
                 </span>
               </span>
               <span className="vendor">{doc.vendor ?? <span className="muted">—</span>}</span>
@@ -212,11 +225,15 @@ export function Dashboard({ health }: { health: Health | null }) {
         })}
         {!uploads.length && !visible.length && (
           <div className="empty">
-            {list.error
-              ? `Could not reach the API (${list.error.message}). Is the backend running?`
-              : documents.length
-                ? "Nothing matches that filter."
-                : "Your ledger is empty. Drop a bill above, or try a sample."}
+            {offline
+              ? "Filed bills appear here when the API is running."
+              : list.error
+                ? `Could not load the ledger: ${list.error.message}`
+                : documents.length
+                  ? "Nothing matches that filter."
+                  : list.data
+                    ? "Your ledger is empty. Add a bill above, or try a sample."
+                    : "Loading…"}
           </div>
         )}
       </div>
@@ -229,35 +246,40 @@ export function Dashboard({ health }: { health: Health | null }) {
 function StatsPanel({ stats }: { stats: Stats | null }) {
   const used = stats?.usage.uploadsToday ?? 0;
   const limit = stats?.usage.dailyLimit ?? 0;
+  const count = (value: number | undefined) => (stats ? (value ?? 0) : "—");
   return (
     <div className="stats">
       <div className="stat card">
         <div className="stat-label">Filed</div>
-        <div className="stat-value num">{stats?.byStatus.COMPLETED ?? 0}</div>
-        <div className="stat-note">{stats ? `${stats.documents} uploaded in total` : "—"}</div>
+        <div className="stat-value num">{count(stats?.byStatus.COMPLETED)}</div>
+        <div className="stat-note">{stats ? `${stats.documents} uploaded in total` : "bills read and stored"}</div>
       </div>
       <div className="stat card">
         <div className="stat-label">Spent this month</div>
         <div className="stat-value num">{stats ? money(stats.spendThisMonth, stats.currency) : "—"}</div>
-        <div className="stat-note">{stats ? `${money(stats.totalSpend, stats.currency)} all time` : ""}</div>
+        <div className="stat-note">{stats ? `${money(stats.totalSpend, stats.currency)} all time` : "by the date on the bill"}</div>
       </div>
       <div className="stat card">
         <div className="stat-label">Needs a look</div>
         <div className="stat-value num" style={{ color: stats?.needsReview ? "var(--warn)" : undefined }}>
-          {stats?.needsReview ?? 0}
+          {count(stats?.needsReview)}
         </div>
         <div className="stat-note">a check failed or a field is missing</div>
       </div>
       <div className="stat card">
         <div className="stat-label">Upload → filed</div>
         <div className="stat-value num">{duration(stats?.latency.endToEndMsP50)}</div>
-        <div className="stat-note">median · OCR {duration(stats?.latency.extractMsP50)}</div>
+        <div className="stat-note">{stats ? `median · OCR ${duration(stats.latency.extractMsP50)}` : "median time for one bill"}</div>
       </div>
       <div className="stat card" style={{ gridColumn: "1 / -1" }}>
         <div className="stat-label">Today's uploads</div>
         <div className="stat-note" style={{ marginTop: 4 }}>
-          <span className="num">{used}</span> of <span className="num">{limit}</span> used · a daily cap keeps OCR
-          inside the free tier
+          {stats && (
+            <>
+              <span className="num">{used}</span> of <span className="num">{limit}</span> used ·{" "}
+            </>
+          )}
+          a daily cap keeps OCR inside the free tier
         </div>
         <div className="meter">
           <span style={{ width: `${limit ? Math.min(100, (used / limit) * 100) : 0}%` }} />

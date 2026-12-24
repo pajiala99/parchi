@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Health, isValidKey, setWorkspaceKey } from "./api";
 import { Settings } from "./components/Settings";
 import { useRoute } from "./hooks";
@@ -9,12 +9,35 @@ import { HowItWorks } from "./views/HowItWorks";
 export default function App() {
   const route = useRoute();
   const [health, setHealth] = useState<Health | null>(null);
-  const [healthFailed, setHealthFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [settings, setSettings] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const page = route.name === "doc" ? route.id : route.name;
+  const shown = useRef(page);
 
   useEffect(() => {
-    api.health().then(setHealth, () => setHealthFailed(true));
+    let timer: number | undefined;
+    const check = () =>
+      api.health().then(
+        (value) => {
+          setHealth(value);
+          setOffline(false);
+        },
+        () => {
+          setOffline(true);
+          timer = window.setTimeout(check, 20000); // the page wakes up by itself when the API does
+        },
+      );
+    check();
+    return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (route.name !== "doc") document.title = route.name === "how" ? "How it works · Parchi" : "Parchi · serverless document pipeline";
+    if (shown.current === page) return;
+    shown.current = page;
+    main.current?.focus({ preventScroll: true }); // keyboard and screen reader users land in the new page
+  }, [page, route.name]);
 
   useEffect(() => {
     if (route.name === "join") {
@@ -42,15 +65,21 @@ export default function App() {
               How it works
             </a>
             <button onClick={() => setSettings(true)}>Settings</button>
-            <span className={`env${healthFailed ? " down" : ""}`} title="API status">
-              <b>●</b>{" "}
-              {health ? `${health.stage} · ${health.region} · ${health.engine}` : healthFailed ? "API offline" : "connecting"}
+            <span className={`env${offline ? " down" : ""}`} title="API status">
+              <b aria-hidden="true">●</b>{" "}
+              {offline ? "API offline" : health ? `${health.stage} · ${health.region} · ${health.engine}` : "connecting"}
             </span>
           </nav>
         </div>
       </header>
-      <main className="shell">
-        {route.name === "doc" ? <DocumentView id={route.id} /> : route.name === "how" ? <HowItWorks engine={health?.engine} /> : <Dashboard health={health} />}
+      <main className="shell" ref={main} tabIndex={-1}>
+        {route.name === "doc" ? (
+          <DocumentView key={route.id} id={route.id} engine={health?.engine} />
+        ) : route.name === "how" ? (
+          <HowItWorks engine={health?.engine} />
+        ) : (
+          <Dashboard health={health} offline={offline} />
+        )}
       </main>
       <footer>
         Parchi · UCS531 Cloud Computing project, Thapar Institute of Engineering &amp; Technology · Hardik Pajiala,

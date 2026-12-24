@@ -28,7 +28,7 @@ const EDGES: Edge[] = [
   { d: `M${215 + W},329 L410,329`, async: true, step: 3, sx: 392, sy: 312, label: "ObjectCreated", lx: 392, ly: 380 },
   { d: `M${410 + W},329 L605,329`, async: true, step: 4, sx: 587, sy: 312, label: "batches of 5", lx: 587, ly: 380 },
   { d: `M685,${300 + H} L685,410`, step: 5, sx: 697, sy: 388 },
-  { d: `M${605 + W},315 C 800,315 860,280 890,${185 + H}`, step: 6, sx: 812, sy: 300, label: "fields, checks", lx: 800, ly: 280 },
+  { d: `M${605 + W},315 C 800,315 860,280 890,${185 + H}`, step: 6, sx: 812, sy: 300, label: "fields, checks", lx: 880, ly: 296 },
   { d: `M${605 + W},345 C 790,345 800,389 820,389`, async: true, step: 7, sx: 798, sy: 352 },
 ];
 
@@ -42,9 +42,10 @@ const COST = [
   ["CloudFront", "a few MB of dashboard and API traffic", "< $0.01"],
 ];
 
-export function HowItWorks({ engine }: { engine?: string }) {
+/** Without an API to ask, the page describes what the team ran on AWS: Tesseract. */
+export function HowItWorks({ engine = "tesseract" }: { engine?: string }) {
   const tesseract = engine === "tesseract";
-  const ocr = ocrName(engine ?? "textract");
+  const ocr = ocrName(engine);
   const nodes = [
     ...NODES,
     { id: "ocr", x: 605, y: 410, title: ocr, sub: tesseract ? "inside the worker image" : "AnalyzeExpense" },
@@ -62,49 +63,51 @@ export function HowItWorks({ engine }: { engine?: string }) {
       </p>
 
       <div className="arch card">
-        <svg viewBox="0 0 1000 480" role="img" aria-label="Architecture diagram of the Parchi pipeline">
-          <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" style={{ fill: "var(--ink-2)" }} />
-            </marker>
-            <marker id="arrow-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" style={{ fill: "var(--stamp)" }} />
-            </marker>
-          </defs>
-          {EDGES.map((edge, index) => (
-            <g key={index}>
-              <path className={`edge${edge.async ? " async" : ""}`} d={edge.d} markerEnd={`url(#${edge.async ? "arrow-async" : "arrow"})`} />
-              {edge.label && (
-                <text className="label" x={edge.lx} y={edge.ly}>
-                  {edge.label}
-                </text>
-              )}
-              {edge.step && (
-                <g>
-                  <circle className="step" cx={edge.sx} cy={edge.sy} r="10" />
-                  <text className="step-text" x={edge.sx} y={(edge.sy ?? 0) + 4} textAnchor="middle">
-                    {edge.step}
+        <div className="arch-scroll" role="region" aria-label="Architecture diagram" tabIndex={0}>
+          <svg viewBox="0 0 1000 480" role="img" aria-label="Architecture diagram of the Parchi pipeline">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style={{ fill: "var(--ink-2)" }} />
+              </marker>
+              <marker id="arrow-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style={{ fill: "var(--stamp)" }} />
+              </marker>
+            </defs>
+            {EDGES.map((edge, index) => (
+              <g key={index}>
+                <path className={`edge${edge.async ? " async" : ""}`} d={edge.d} markerEnd={`url(#${edge.async ? "arrow-async" : "arrow"})`} />
+                {edge.label && (
+                  <text className="label" x={edge.lx} y={edge.ly}>
+                    {edge.label}
                   </text>
-                </g>
-              )}
-            </g>
-          ))}
-          <text className="label" x="905" y="448" textAnchor="middle">
-            ✉ to you
-          </text>
-          <path className="edge async" d="M900,418 L900,432" markerEnd="url(#arrow-async)" />
-          {nodes.map((node) => (
-            <g key={node.id} className={`node${node.id === "browser" ? "" : " aws"}`}>
-              <rect x={node.x} y={node.y} width={W} height={H} rx="10" />
-              <text x={node.x + 12} y={node.y + 24}>
-                {node.title}
-              </text>
-              <text className="sub" x={node.x + 12} y={node.y + 43}>
-                {node.sub}
-              </text>
-            </g>
-          ))}
-        </svg>
+                )}
+                {edge.step && (
+                  <g>
+                    <circle className="step" cx={edge.sx} cy={edge.sy} r="10" />
+                    <text className="step-text" x={edge.sx} y={(edge.sy ?? 0) + 4} textAnchor="middle">
+                      {edge.step}
+                    </text>
+                  </g>
+                )}
+              </g>
+            ))}
+            <text className="label" x="905" y="448" textAnchor="middle">
+              email to you
+            </text>
+            <path className="edge async" d="M900,418 L900,432" markerEnd="url(#arrow-async)" />
+            {nodes.map((node) => (
+              <g key={node.id} className={`node${node.id === "browser" ? "" : " aws"}`}>
+                <rect x={node.x} y={node.y} width={W} height={H} rx="10" />
+                <text x={node.x + 12} y={node.y + 24}>
+                  {node.title}
+                </text>
+                <text className="sub" x={node.x + 12} y={node.y + 43}>
+                  {node.sub}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </div>
         <p className="muted" style={{ fontSize: 13, margin: "6px 4px 0" }}>
           Solid arrows are request/response; dashed vermilion arrows are asynchronous events.
         </p>
@@ -158,8 +161,14 @@ export function HowItWorks({ engine }: { engine?: string }) {
 
       <div className="grid-2" style={{ marginTop: 26 }}>
         <div className="panel card">
-          <h3>What 1,000 documents cost</h3>
+          <h2>What 1,000 documents cost</h2>
           <table className="cost">
+            <thead className="sr-only">
+              <tr>
+                <th>Service</th>
+                <th>Cost</th>
+              </tr>
+            </thead>
             <tbody>
               {cost.map(([service, basis, price]) => (
                 <tr key={service}>
@@ -187,7 +196,7 @@ export function HowItWorks({ engine }: { engine?: string }) {
           </p>
         </div>
         <div className="panel card">
-          <h3>Built to fail safely</h3>
+          <h2>Built to fail safely</h2>
           <ul style={{ paddingLeft: 18, margin: 0 }}>
             <li>Idempotent: a duplicate SQS delivery finds the document already filed (or leased) and is skipped.</li>
             <li>Partial batch failures: one bad file never makes SQS redeliver the good ones.</li>

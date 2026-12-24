@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayDate, duration, groupIndian, money, monthLabel, relativeTime, shortMoney, stageOf } from "./format";
+import { displayDate, duration, fileSize, groupIndian, money, monthLabel, relativeTime, shortMoney, stageOf } from "./format";
 import { parseHash } from "./hooks";
 
 describe("money", () => {
@@ -34,6 +34,12 @@ describe("dates and durations", () => {
     const now = Date.parse("2026-11-11T12:00:00Z");
     expect(relativeTime("2026-11-11T11:58:00Z", now)).toBe("2m ago");
     expect(relativeTime("2026-11-11T11:59:58Z", now)).toBe("just now");
+  });
+
+  it("prints file sizes without a needless .0", () => {
+    expect(fileSize(10 * 1024 * 1024)).toBe("10 MB");
+    expect(fileSize(1.5 * 1024 * 1024)).toBe("1.5 MB");
+    expect(fileSize(300 * 1024)).toBe("300 KB");
   });
 });
 

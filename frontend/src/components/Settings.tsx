@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Health, newKey, type OutboxMail, setWorkspaceKey, type Subscription, workspaceKey } from "../api";
 import { relativeTime } from "../format";
 
@@ -10,6 +10,11 @@ export function Settings({ health, onClose }: { health: Health | null; onClose: 
   const [copied, setCopied] = useState(false);
   const [mail, setMail] = useState<OutboxMail[]>([]);
   const local = health?.stage === "local";
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = () => dialog.current?.close();
+
+  // A modal <dialog> keeps the focus inside, closes on Escape and gives the focus back.
+  useEffect(() => dialog.current?.showModal(), []);
 
   useEffect(() => {
     api.subscription().then((value) => {
@@ -25,12 +30,6 @@ export function Settings({ health, onClose }: { health: Health | null; onClose: 
     const timer = window.setInterval(load, 2000);
     return () => window.clearInterval(timer);
   }, [local]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const subscribe = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -67,13 +66,18 @@ export function Settings({ health, onClose }: { health: Health | null; onClose: 
   const link = `${window.location.origin}${window.location.pathname}#/join/${workspaceKey()}`;
 
   return (
-    <>
-      <div className="scrim" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Settings">
-        <button className="close" onClick={onClose} aria-label="Close settings">
+    <dialog
+      ref={dialog}
+      className="drawer"
+      aria-labelledby="settings-title"
+      onClose={onClose}
+      onClick={(event) => event.target === dialog.current && close()}
+    >
+      <div className="drawer-body">
+        <button className="close" onClick={close} aria-label="Close settings">
           ×
         </button>
-        <h2>Settings</h2>
+        <h2 id="settings-title">Settings</h2>
         <p className="muted" style={{ marginTop: 0 }}>Your workspace lives in this browser. No account needed.</p>
 
         <section>
@@ -111,7 +115,11 @@ export function Settings({ health, onClose }: { health: Health | null; onClose: 
               </button>
             </p>
           )}
-          {message && <div className={`notice ${message.kind}`}>{message.text}</div>}
+          {message && (
+            <div className={`notice ${message.kind}`} role={message.kind === "err" ? "alert" : "status"}>
+              {message.text}
+            </div>
+          )}
         </section>
 
         {local && (
@@ -169,7 +177,7 @@ export function Settings({ health, onClose }: { health: Health | null; onClose: 
             ? `API ${health.version} · stage ${health.stage} · ${health.region} · OCR: ${health.engine}`
             : "The API is not reachable."}
         </section>
-      </aside>
-    </>
+      </div>
+    </dialog>
   );
 }

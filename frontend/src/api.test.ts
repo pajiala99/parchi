@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, contentTypeOf, isValidKey, newKey, workspaceKey } from "./api";
+import { api, ApiError, contentTypeOf, isValidKey, newKey, uploadFile, workspaceKey } from "./api";
 
 describe("workspace key", () => {
   it("is 256 random bits, base64url, and stable", () => {
@@ -42,6 +42,14 @@ describe("api client", () => {
     expect(error.status).toBe(429);
     expect(error.code).toBe("daily_limit");
     expect(error.message).toContain("20 uploads");
+  });
+
+  it("has a message even when a proxy answers for a stopped API", async () => {
+    const reply = () => Promise.resolve(new Response("An error occurred", { status: 502, statusText: "" }));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(reply));
+    const error = await uploadFile(new File(["x"], "bill.png", { type: "image/png" }), () => {}).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe("The server answered 502.");
   });
 
   it("returns nothing for 204", async () => {

@@ -178,7 +178,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.error?.message ?? body?.message ?? response.statusText, body?.error?.code);
+    // A proxy in front of a stopped API answers without JSON, and HTTP/2 has no status text.
+    const message = body?.error?.message || body?.message || `The server answered ${response.status}.`;
+    throw new ApiError(response.status, message, body?.error?.code);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }

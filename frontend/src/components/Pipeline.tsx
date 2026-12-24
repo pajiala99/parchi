@@ -6,7 +6,7 @@ const HOPS = [
   { name: "S3", note: "file stored" },
   { name: "SQS", note: "event queued" },
   { name: "Lambda", note: "worker" },
-  { name: "OCR", note: "Textract" },
+  { name: "OCR", note: "reads the bill" },
   { name: "DynamoDB", note: "filed" },
   { name: "SNS", note: "email" },
 ];
@@ -27,10 +27,17 @@ export function hopIndex(doc: DocSummary, uploadedHere: boolean): number {
   }
 }
 
-export function PipelineStrip({ doc, uploadedHere, engine }: { doc?: DocSummary; uploadedHere: boolean; engine: string }) {
+interface StripProps {
+  doc?: DocSummary;
+  uploadedHere: boolean;
+  engine: string;
+  offline: boolean;
+}
+
+export function PipelineStrip({ doc, uploadedHere, engine, offline }: StripProps) {
   const at = doc ? hopIndex(doc, uploadedHere) : -2;
   return (
-    <div className="pipeline card" aria-label="Pipeline status of the latest document">
+    <div className="pipeline card" role="group" aria-label="Pipeline status of the latest document">
       <span className="pipeline-title">Live pipeline</span>
       {HOPS.map((hop, index) => {
         const finished = doc?.status === "COMPLETED";
@@ -38,8 +45,12 @@ export function PipelineStrip({ doc, uploadedHere, engine }: { doc?: DocSummary;
         const label = hop.name === "OCR" ? (engine === "textract" ? "Textract" : engine === "tesseract" ? "Tesseract" : "OCR") : hop.name;
         return (
           <span key={hop.name} style={{ display: "contents" }}>
-            {index > 0 && <span className="hop-arrow">→</span>}
-            <span className={`hop ${state}`} title={hop.note}>
+            {index > 0 && (
+              <span className="hop-arrow" aria-hidden="true">
+                →
+              </span>
+            )}
+            <span className={`hop ${state}`} title={hop.note} aria-current={state === "active" ? "step" : undefined}>
               {state === "done" ? "✓ " : ""}
               {label}
             </span>
@@ -47,7 +58,13 @@ export function PipelineStrip({ doc, uploadedHere, engine }: { doc?: DocSummary;
         );
       })}
       <span className="pipeline-doc">
-        {doc ? (at === -1 ? `✗ ${doc.fileName} failed` : doc.fileName) : "upload something to watch it travel"}
+        {doc
+          ? at === -1
+            ? `✗ ${doc.fileName} failed`
+            : doc.fileName
+          : offline
+            ? "not connected"
+            : "upload something to watch it travel"}
       </span>
     </div>
   );

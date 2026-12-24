@@ -52,9 +52,12 @@ export function Uploader({ maxBytes, onFiles, onReject }: Props) {
         className={`drop card${over ? " over" : ""}`}
         role="button"
         tabIndex={0}
-        aria-label="Upload documents"
         onClick={() => input.current?.click()}
-        onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && input.current?.click()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault(); // the space bar would scroll the page
+          input.current?.click();
+        }}
         onDragOver={(event) => {
           event.preventDefault();
           setOver(true);
@@ -66,10 +69,13 @@ export function Uploader({ maxBytes, onFiles, onReject }: Props) {
           accept(event.dataTransfer.files);
         }}
       >
-        <div className="drop-icon" aria-hidden>
+        <div className="drop-icon" aria-hidden="true">
           ⇪
         </div>
-        <div className="drop-title">Drop a bill, receipt or invoice</div>
+        <div className="drop-title">
+          <span className="with-mouse">Drop</span>
+          <span className="with-touch">Add</span> a bill, receipt or invoice
+        </div>
         <div className="muted">JPEG, PNG or single-page PDF up to {fileSize(maxBytes)} · it goes straight to S3</div>
         <input
           ref={input}
