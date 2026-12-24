@@ -6,7 +6,7 @@
 **Project report — UCS531 Cloud Computing**
 Department of Computer Science and Engineering, Thapar Institute of Engineering & Technology, Patiala
 
-| | |
+| Project | Details |
 |---|---|
 | Team | Hardik Pajiala · Shikhar Goel · Rumnik Dhillon |
 | Faculty advisor | Dr. Anil Singh |
@@ -46,14 +46,16 @@ Manual entry of bill data is slow and error-prone, and a conventional server-bas
 ## 4. Architecture
 
 ```mermaid
-flowchart LR
-  B["Browser"] -->|"① POST /api/uploads"| CF[CloudFront] --> APIGW["API Gateway"] --> FN["Lambda API"]
-  FN --> DDB[(DynamoDB)]
-  B -->|"② presigned POST"| S3[(S3)]
-  S3 -. "③ ObjectCreated" .-> SQS["SQS + DLQ"] -. "④" .-> W["Lambda worker"]
-  W -->|"⑤"| TX[Textract]
-  W -->|"⑥"| DDB
-  W -. "⑦" .-> SNS[SNS] -.-> E[Email]
+flowchart TB
+  B["<b>Browser</b><br/>dashboard"]
+  B -->|"① asks for an upload link"| API["<b>API</b><br/>CloudFront,<br/>API Gateway,<br/>Lambda"]
+  B -->|"② uploads the file"| S3["<b>S3</b>"]
+  S3 -.->|"③ new file"| SQS["<b>SQS queue</b><br/>and a dead-<br/>letter queue"]
+  SQS -.->|"④ batches of 5"| W["<b>Worker Lambda</b>"]
+  API --> DDB[("<b>DynamoDB</b>")]
+  W -->|"⑥ files it"| DDB
+  W -->|"⑤ reads the text"| OCR["<b>Textract</b><br/>reads the bill"]
+  W -.->|"⑦ emails you"| SNS["<b>SNS</b>"]
 ```
 
 | Step | What happens |

@@ -43,16 +43,16 @@ What it covers, end to end:
 ## Architecture
 
 ```mermaid
-flowchart LR
-  B["Browser<br/>React dashboard"] -->|"① POST /api/uploads"| CF[CloudFront]
-  CF --> APIGW["API Gateway<br/>HTTP API"] --> FN["Lambda<br/>uploads · documents · subscription"]
-  FN --> DDB[("DynamoDB<br/>single table")]
-  B -->|"② presigned POST"| S3[("S3 uploads")]
-  S3 -. "③ ObjectCreated" .-> SQS["SQS<br/>+ dead-letter queue"]
-  SQS -. "④ batches of 5" .-> W["Lambda worker"]
-  W -->|"⑤ read text"| TX["OCR<br/>Tesseract (container) or Textract"]
-  W -->|"⑥ checked fields"| DDB
-  W -. "⑦ owner filter policy" .-> SNS[SNS] -.-> MAIL["✉ email"]
+flowchart TB
+  B["<b>Browser</b><br/>dashboard"]
+  B -->|"① asks for an upload link"| API["<b>API</b><br/>CloudFront,<br/>API Gateway,<br/>Lambda"]
+  B -->|"② uploads the file"| S3["<b>S3</b>"]
+  S3 -.->|"③ new file"| SQS["<b>SQS queue</b><br/>and a dead-<br/>letter queue"]
+  SQS -.->|"④ batches of 5"| W["<b>Worker Lambda</b>"]
+  API --> DDB[("<b>DynamoDB</b>")]
+  W -->|"⑥ files it"| DDB
+  W -->|"⑤ reads the text"| OCR["<b>OCR</b><br/>Tesseract<br/>or Textract"]
+  W -.->|"⑦ emails you"| SNS["<b>SNS</b>"]
 ```
 
 1. **Ask for an upload URL.** A Lambda function validates type, size and the daily quota, writes a *waiting* record and returns a **presigned S3 POST** that S3 itself enforces (content type, ≤ 10 MB, exact key).
@@ -65,9 +65,8 @@ flowchart LR
 
 CloudFront serves the dashboard from a private S3 bucket (Origin Access Control) and routes `/api/*` to API Gateway on the same domain, so the browser never makes a cross-origin API call.
 
-| | |
-|---|---|
 | ![Document detail: the scanned pharmacy bill beside the extracted slip with a FILED stamp, field confidences, checks, line items and the pipeline timeline](docs/screenshots/document.png) | ![The same view in dark mode, for a tax invoice](docs/screenshots/document-dark.png) |
+|---|---|
 | *A noisy phone photo of a pharmacy bill: every field with its OCR confidence, why it was classified as a medical bill, the checks it passed and how long each stage took.* | *Dark mode, a GST tax invoice: CGST + SGST added up and the GSTIN checksum verified.* |
 
 ## AWS services
@@ -91,7 +90,7 @@ CloudFront serves the dashboard from a private S3 bucket (Origin Access Control)
 
 ## Results
 
-| | |
+| Measured | Result |
 |---|---|
 | **Upload → filed** (on AWS, Tesseract in Lambda) | 4.6 – 7.3 s per bill (OCR 3.8 – 6 s); ~15 s on a cold start |
 | **Upload → filed** (offline stack, Tesseract OCR) | 0.2 – 0.5 s per bill; median ≈ 0.4 s |
@@ -177,7 +176,7 @@ CI (GitHub Actions) runs ruff, cfn-lint, pytest and the frontend tests and build
 
 ## Documents
 
-| | |
+| Document | What is in it |
 |---|---|
 | [Project report (PDF)](docs/submission/05-Project-Report.pdf) | the course report, 5 pages: architecture, the AWS deployment, results |
 | [docs/REPORT.md](docs/REPORT.md) · [PDF](docs/REPORT.pdf) | a longer design report from before the deployment: cloud concepts, reliability, security, cost, testing |
