@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 from decimal import Decimal
 
 import boto3
@@ -81,7 +82,7 @@ def test_tesseract_missing_binary_is_permanent():
 
 @pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract is not installed")
 def test_tesseract_reads_a_rendered_receipt(cloud):
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
 
     lines = [
         "SHARMA GENERAL STORE",
@@ -108,6 +109,35 @@ def test_tesseract_reads_a_rendered_receipt(cloud):
     assert extraction.total == Decimal("48.00")
     assert extraction.document_date == "2026-11-05"
     assert extraction.invoice_number == "GS/1142"
+    assert not extraction.doubts and extraction.field_confidence["total"] > 0.95  # two looks, the same answer
+
+    # A second look that takes too long costs only itself.
+    class SlowSecondLook(TesseractEngine):
+        def _ocr(self, image, scale=1.0):
+            if scale != 1.0:
+                raise subprocess.TimeoutExpired("tesseract", 28)
+            return super()._ocr(image, scale)
+
+    assert SlowSecondLook().extract(BUCKET, "uploads/r.png", "image/png").total == Decimal("48.00")
+
+    # Faded print beside a scanner's black edge, a white-on-dark heading, half a page in shadow, a see-through
+    # background and 16 bits a pixel: all the same bill.
+    grey = image.convert("L")
+    faded = Image.new("L", (image.width + 90, image.height + 80), 5)
+    faded.paste(grey.point([205 + value // 5 for value in range(256)]), (30, 20))
+    heading = grey.copy()
+    heading.paste(ImageOps.invert(grey.crop((0, 0, image.width, 74))), (0, 0))
+    shadow = grey.copy()
+    shadow.paste(grey.crop((0, 0, 450, image.height)).point([value * 2 // 5 for value in range(256)]), (0, 0))
+    see_through = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    see_through.putalpha(ImageOps.invert(grey))
+    deep = grey.convert("I").point(lambda value: value * 257).convert("I;16")
+    for picture in (faded, heading, shadow, see_through, deep):
+        buffer = io.BytesIO()
+        picture.save(buffer, format="PNG")
+        again = TesseractEngine().extract_bytes(buffer.getvalue(), "image/png")
+        assert (again.vendor, again.document_date) == ("SHARMA GENERAL STORE", "2026-11-05")
+        assert again.total == Decimal("48.00")
 
 
 def test_tesseract_rejects_non_images(cloud):

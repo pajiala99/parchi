@@ -50,6 +50,8 @@ def test_amount_helpers():
     assert detect_currency("Paid Rs 100 only") == "INR"
     assert detect_currency("₹500") == "INR"
     assert detect_currency("Total $5.00") == "USD"
+    assert detect_currency("Fee 12.50 EUR") == "EUR"
+    assert detect_currency("$8.No Test Amount\nLipid Profile 450.00\nTotal $450.00") is None  # an S and a speck
     assert detect_currency("nothing") is None
     assert parse_quantity("2 x") == Decimal("2")
     assert parse_quantity(None) is None
@@ -94,6 +96,9 @@ def test_gstin():
     assert find_gstins("GSTIN: O3AAFCK7781M1Z2") == ["03AAFCK7781M1Z2"]
     assert find_gstins("GSTIN: 03AA8CSI234K12Q") == ["03AABCS1234K1ZQ"]
     assert find_gstins("GSTIN: O3AAFCK7781M1Z3, order no. ABCDE1234567890") == []
+    # A gap inside it, one character printed and two look-alikes read, a check character read as its twin.
+    for misread in ("GSTIN: 03 AAFCK7781M1Z2 Ph 98140", "GSTIN O3AAFCK7781M1ZZ2", "GST No. 03AAFCK7781M1ZZ"):
+        assert find_gstins(misread) == ["03AAFCK7781M1Z2"], misread
 
 
 PHARMACY = """SANJEEVANI MEDICOS

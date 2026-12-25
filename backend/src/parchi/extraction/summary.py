@@ -11,12 +11,14 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+from .amounts import parse_amount
 from .classify import classify
 from .gstin import is_valid_gstin
 from .model import Extraction
 
 KEY_FIELDS = (("vendor", "vendor"), ("documentDate", "date"), ("total", "total"))
 REVIEW_CONFIDENCE = 0.8
+FIELD_CONFIDENCE = 0.6  # below this one field is enough: two clear ones don't make up for it
 
 
 def _tolerance(total: Decimal) -> Decimal:
@@ -25,6 +27,18 @@ def _tolerance(total: Decimal) -> Decimal:
 
 def _money(value: Decimal | None) -> str:
     return "-" if value is None else f"{value:,.2f}"
+
+
+def _extras(extraction: Extraction) -> tuple[Decimal, str]:
+    """A printed service charge, less a printed discount."""
+    total, detail = Decimal("0"), ""
+    for field in extraction.other_fields:
+        sign = {"Service charge": 1, "Discount": -1}.get(field["label"])
+        value = parse_amount(field["value"]) if sign else None
+        if sign and value:
+            total += sign * value
+            detail += f" {'+' if sign > 0 else '-'} {field['label'].lower()} {_money(value)}"
+    return total, detail
 
 
 def run_checks(extraction: Extraction, today: date | None = None) -> list[dict[str, Any]]:
@@ -42,13 +56,16 @@ def run_checks(extraction: Extraction, today: date | None = None) -> list[dict[s
     total = extraction.total
     if total is not None and extraction.subtotal is not None:
         expected = extraction.subtotal + (extraction.tax or Decimal("0"))
-        ok = abs(expected - total) <= _tolerance(total)
+        detail = f"subtotal {_money(extraction.subtotal)} + tax {_money(extraction.tax)}"
+        if abs(expected - total) > _tolerance(total):  # then a discount or a service charge may explain the rest
+            with_extras, extras = _extras(extraction)
+            if abs(expected + with_extras - total) <= _tolerance(total):
+                expected, detail = expected + with_extras, detail + extras
         checks.append(
             {
                 "name": "totals_reconcile",
-                "ok": ok,
-                "detail": f"subtotal {_money(extraction.subtotal)} + tax {_money(extraction.tax)} = "
-                f"{_money(expected)} vs total {_money(total)}",
+                "ok": abs(expected - total) <= _tolerance(total),
+                "detail": f"{detail} = {_money(expected)} vs total {_money(total)}",
             }
         )
     elif total is not None:
@@ -94,8 +111,13 @@ def summarize(extraction: Extraction, today: date | None = None) -> dict[str, An
     confidence *= max(0.0, 1.0 - 0.25 * len(missing))
 
     reasons = [f"{label} not found" for label in missing]
+    for key, label in KEY_FIELDS:
+        if key in extraction.doubts:
+            reasons.append(f"{label} read as {' and as '.join(extraction.doubts[key])}")
+        elif present[key] is not None and extraction.field_confidence.get(key, 0.0) < FIELD_CONFIDENCE:
+            reasons.append(f"{label} hard to read")
     reasons += [check["detail"] for check in checks if not check["ok"]]
-    if confidence < REVIEW_CONFIDENCE and not missing:
+    if confidence < REVIEW_CONFIDENCE and not reasons:
         reasons.append("low extraction confidence")
 
     return {

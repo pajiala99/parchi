@@ -13,6 +13,7 @@ class LineItem:
     quantity: Decimal | None = None
     unit_price: Decimal | None = None
     amount: Decimal | None = None
+    confidence: float = field(default=0.0, compare=False, repr=False)  # of the OCR, where there was any
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -41,3 +42,5 @@ class Extraction:
     other_fields: list[dict[str, str]] = field(default_factory=list)
     # 0..1 per field, keyed by the API's camelCase field name
     field_confidence: dict[str, float] = field(default_factory=dict)
+    # Fields that two readings of the picture answered differently, with both answers.
+    doubts: dict[str, list[str]] = field(default_factory=dict)
