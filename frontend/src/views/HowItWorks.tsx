@@ -34,7 +34,7 @@ const EDGES: Edge[] = [
 
 const COST = [
   ["Textract AnalyzeExpense", "1,000 pages × $0.01", "$10.00"],
-  ["Lambda (arm64)", "~1,000 worker runs × 3 s × 512 MB + API calls", "$0.03"],
+  ["Lambda (arm64)", "~1,000 worker runs × 3 s × 1.7 GB + API calls", "$0.07"],
   ["API Gateway HTTP API", "~12,000 requests (includes dashboard polling)", "$0.01"],
   ["S3", "1,000 uploads, ~0.3 GB stored", "$0.01"],
   ["DynamoDB on-demand", "~6 writes and ~10 reads per document", "$0.01"],
@@ -51,7 +51,11 @@ export function HowItWorks({ engine = "tesseract" }: { engine?: string }) {
     { id: "ocr", x: 605, y: 410, title: ocr, sub: tesseract ? "inside the worker image" : "AnalyzeExpense" },
   ];
   const cost = tesseract
-    ? [["Tesseract OCR (open source)", "runs inside the worker Lambda, no per-page fee", "$0.00"], ...COST.slice(1)]
+    ? [
+        ["Tesseract OCR (open source)", "runs inside the worker Lambda, no per-page fee", "$0.00"],
+        ["Lambda (arm64)", "~1,000 worker runs × 6 s × 1.7 GB + API calls", "$0.14"],
+        ...COST.slice(2),
+      ]
     : COST;
   return (
     <div className="how">
@@ -135,8 +139,9 @@ export function HowItWorks({ engine = "tesseract" }: { engine?: string }) {
           {tesseract ? (
             <>
               <b>Tesseract reads the bill.</b> The worker is a container image (stored in ECR) that carries the
-              open-source Tesseract OCR; Parchi turns its text into vendor, date, totals, tax lines and line items
-              with confidences.
+              open-source Tesseract OCR. It reads a picture twice, once with the paper evened out, and a third time
+              where the two disagree; Parchi turns the text into vendor, date, totals, tax lines and line items with
+              confidences.
             </>
           ) : (
             <>
@@ -183,14 +188,14 @@ export function HowItWorks({ engine = "tesseract" }: { engine?: string }) {
               ))}
               <tr className="total">
                 <td>Total, about</td>
-                <td className="r">{tesseract ? "$0.10" : "$10.10"}</td>
+                <td className="r">{tesseract ? "$0.20" : "$10.10"}</td>
               </tr>
             </tbody>
           </table>
           <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
             Approximate on-demand list prices (us-east-1, late 2026; ap-south-1 is similar).{" "}
             {tesseract
-              ? "With Tesseract there is no OCR fee, so the cost is a few cents of Lambda time and requests;"
+              ? "With Tesseract there is no OCR fee, so the cost is mostly Lambda time;"
               : "OCR is ~99% of the bill;"}{" "}
             with nothing uploaded the stack costs nothing beyond a few cents of storage.
           </p>

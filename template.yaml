@@ -360,7 +360,7 @@ Resources:
       # A container image so it can carry the Tesseract binary (backend/processor.Dockerfile).
       PackageType: Image
       Role: !If [UseExistingRole, !Ref ExistingLambdaRoleArn, !GetAtt ProcessorRole.Arn]
-      MemorySize: 1024
+      MemorySize: 1769 # one full vCPU. OCR is all processor time: the same cost per bill, in 40% less time
       Timeout: 90
       Environment:
         Variables:
