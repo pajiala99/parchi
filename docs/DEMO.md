@@ -45,8 +45,14 @@ API Gateway caps payload size and Lambda bills for the time spent streaming byte
 **How is it secured?**
 Private buckets with encryption and TLS-only policies; CloudFront is the only reader of the site bucket; one least-privilege IAM role per function; presigned URLs expire in 5 minutes; API throttling and daily upload caps. Users are separated by a random workspace key whose hash scopes every query; production would add Cognito.
 
+**How accurate is it?**
+On 361 real scanned receipts the rules were never tuned on, the total is right on 86%, the date on 84% and the shop name on 86%. It files 168 of them without asking, with the right total on 95% of those, and flags the rest with the reason. The receipts are a public benchmark from Malaysia (SROIE); we found no openly licensed set of Indian bills, so the GST rules are tested on bills we drew ourselves.
+
+**Why read each bill twice?**
+Tesseract makes different mistakes when the picture is prepared differently: once with the paper evened out, so shadows and faded print don't matter, and once as it is. Where the two agree the answer is almost always right; where they don't, a third look helps to decide, and what stays open goes to a person.
+
 **What does it cost?**
-With Tesseract, as we deployed it, about $0.10 per 1,000 documents (Lambda time and requests). With Textract about $10, ~99% of it Textract. Idle cost is effectively zero, versus ~$15 a month for even a small always-on server.
+With Tesseract about $0.20 per 1,000 documents, mostly Lambda time. With Textract about $10, ~99% of it Textract. Idle cost is effectively zero, versus ~$15 a month for even a small always-on server.
 
 **Is it deployed?**
 The whole stack ran in an AWS Academy sandbox for the evaluation and filed a bill in 4.6 to 7.3 seconds. Academy deletes every resource when a lab session ends, so it is offline between sessions; `scripts/academy-up.sh` brings it back in about 10 minutes. Academy also blocks Textract, which is why the worker is a container image that carries Tesseract. The offline mode runs the same handler code.

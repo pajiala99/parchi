@@ -23,7 +23,7 @@ emulator and opens the dashboard ([details](#run-it-locally)).
 
 ![The Parchi dashboard: upload area, live pipeline strip with every AWS hop ticked, stats, the ledger of five filed bills and spend charts](docs/screenshots/dashboard.png)
 
-*Five sample bills filed in the offline stack: each went browser → S3 → SQS → Lambda → OCR → DynamoDB → SNS in under half a second.*
+*Five sample bills filed in the offline stack: each went browser → S3 → SQS → Lambda → OCR → DynamoDB → SNS in about half a second.*
 
 `AWS Lambda` · `API Gateway` · `S3` · `SQS` · `DynamoDB` · `Amazon ECR` · `SNS` · `CloudFront` · `CloudWatch` · `AWS SAM` · `Tesseract OCR` · `Docker` · `Python 3.13` · `React 19` · `TypeScript` · `moto` · `pytest` · `GitHub Actions`
 
@@ -33,6 +33,7 @@ What it covers, end to end:
 - **Pluggable OCR**: open-source Tesseract inside a container-image Lambda (what we deployed), or Amazon Textract AnalyzeExpense, chosen by one deploy parameter
 - **Reliability**: idempotent processing under at-least-once delivery, per-message retries, a dead-letter queue with alarms
 - **Real document understanding for Indian bills**: lakh-grouped rupees, CGST + SGST, GSTIN checksums, totals that must reconcile, an explainable fee-receipt / medical-bill / invoice classifier
+- **Measured on real receipts**: 361 scans that no rule was tuned on. The total is right on 86% of them, and on 95% of the ones Parchi files without asking a person
 - **Security and cost controls**: least-privilege IAM per function, private encrypted buckets, daily upload caps in a DynamoDB transaction, a budget alert
 - **Observability**: custom CloudWatch metrics (Embedded Metric Format), a dashboard and four alarms
 - **A dashboard you can watch**: every document's position in the pipeline, live, with per-stage timings
@@ -59,7 +60,7 @@ flowchart TB
 2. **Upload straight to S3.** The file never passes through API Gateway or Lambda: no payload limit, no compute billed for transfers.
 3. **S3 fires an event** into an **SQS queue** that buffers bursts and retries failures; after three failed attempts the event moves to a **dead-letter queue** and an alarm fires.
 4. **Lambda scales with the queue**: batches of up to five, at most five copies at once, which keeps the OCR step within its limits.
-5. **OCR reads the bill.** As deployed, the worker is a **container image in ECR** that carries **Tesseract**; Parchi turns its words and confidences into vendor, date, totals, tax lines and line items. With `--ocr-engine textract`, **Textract AnalyzeExpense** does this step instead. Either way Parchi picks the right candidates (Grand Total over "Total Qty", CGST + SGST added up).
+5. **OCR reads the bill.** The worker is a **container image in ECR** that carries **Tesseract**. It reads a picture twice, once with the paper evened out (shadows, faded print) and once as it is, and a third time where the two disagree; Parchi turns the words and confidences into vendor, date, totals, tax lines and line items. With `--ocr-engine textract`, **Textract AnalyzeExpense** does this step instead. Either way Parchi picks the right candidates (Grand Total over "Total Qty", CGST + SGST added up).
 6. **Checked and filed**: GSTIN mod-36 checksum, subtotal + tax = total, a plausible date; anything doubtful is flagged for review. One conditional write files it in DynamoDB.
 7. **SNS emails you.** One topic serves everyone; each subscription has a **filter policy** on the `owner` message attribute, so you only get your own confirmations.
 
@@ -93,14 +94,25 @@ CloudFront serves the dashboard from a private S3 bucket (Origin Access Control)
 | Measured | Result |
 |---|---|
 | **Upload → filed** (on AWS, Tesseract in Lambda) | 4.6 – 7.3 s per bill (OCR 3.8 – 6 s); ~15 s on a cold start |
-| **Upload → filed** (offline stack, Tesseract OCR) | 0.2 – 0.5 s per bill; median ≈ 0.4 s |
+| **Upload → filed** (offline stack, Tesseract OCR) | 0.2 – 0.6 s per bill; median ≈ 0.5 s |
+| **Real receipts read correctly** (361 scans the rules were never tuned on, Tesseract) | total 86%, date 84%, shop name 86% |
+| **Real receipts filed without asking a person** | 168 of the 361, with the right total on 95% of them; the other 193 are flagged for review |
 | **Fields read correctly** (6 synthetic bills × 6 fields, Tesseract) | 36 / 36: type, vendor, date, reference, total, tax |
 | **Hardest sample** | a tilted, blurred, noisy phone photo of a pharmacy bill: all 6 fields correct |
-| **Backend tests** | 118, 93% coverage, including an end-to-end run over HTTP |
-| **Cost** | Tesseract: ≈ $0.10 per 1,000 documents (Lambda time and requests). Textract: ≈ $10 (~99% OCR). ≈ $0 while idle |
+| **Backend tests** | 118, 94% coverage, including an end-to-end run over HTTP |
+| **Cost** | Tesseract: ≈ $0.20 per 1,000 documents (mostly Lambda time). Textract: ≈ $10 (~99% OCR). ≈ $0 while idle |
 
-The accuracy figure is a smoke test, not a benchmark: the samples are synthetic and the heuristics were written
-against them. Run `local/evaluate.py` to reproduce the table.
+The real receipts are [SROIE](https://rrc.cvc.uab.es/?ch=13) (ICDAR 2019): 987 scanned shop receipts whose shop, date
+and total were typed in by people ([the copy used](https://huggingface.co/datasets/jsdnrs/ICDAR2019-SROIE), CC BY 4.0).
+The reader's rules were written looking at 626 of them, and the finished reader then read the other 361 once. Its first
+version had only ever seen our own samples: it got 47% of the same totals right and filed 30 receipts without a question,
+9 of them with a wrong total. The receipts are from Malaysia, so they test the reading and not the GST rules; no openly
+licensed set of Indian bills turned up. [`local/evaluate_receipts.py`](local/evaluate_receipts.py) repeats the measurement.
+The six synthetic bills are a smoke test, not a benchmark ([`local/evaluate.py`](local/evaluate.py)).
+
+The AWS times are from the evaluation in November, when the worker looked at each picture once and had 1 GB of memory. It
+now gets 1,769 MB, which is [one full vCPU](https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html); that
+setup has not been timed on AWS yet. Costs are worked out from list prices.
 
 ## Engineering decisions
 
@@ -109,7 +121,8 @@ against them. Run `local/evaluate.py` to reproduce the table.
 - **Idempotent processing.** SQS delivers at least once. The worker claims a document with a conditional write and a lease (`leaseUntil`), so a duplicate delivery finds it filed or in progress and is skipped. Failures are reported per message (`ReportBatchItemFailures`), so one bad file never makes SQS redeliver the good ones.
 - **Permanent vs transient errors.** An unreadable file fails at once with a reason (and an email). Throttling and service errors are retried; on the last attempt the document is marked failed and the event lands in the alarmed dead-letter queue.
 - **Cost guard rails.** Daily upload caps per workspace and for the whole deployment, enforced atomically by a DynamoDB transaction; the worker's concurrency is capped; an optional monthly budget alert.
-- **Explainable output.** The classifier is weighted keyword evidence and shows *why* ("pharmacy, tablets, drug licence"). Every field carries its OCR confidence; failed checks put the document in "needs review"; users can correct fields, and corrections are tracked.
+- **Explainable output.** The classifier is weighted keyword evidence and shows *why* ("pharmacy, tablets, drug licence"). Every field carries its OCR confidence. A failed check, a missing field or two readings that disagree ("total read as 183.00 and as 188.00") put the document in "needs review"; users can correct fields, and corrections are tracked.
+- **Two looks and the bill's own arithmetic.** Tesseract misreads different words when a picture is prepared differently, so the worker reads it twice and lets the readings vote, with a third where they disagree. Labels can't be trusted alone either ("Total Qty", a total before "Round Off"), so a total counts for more when the bill proves it: subtotal + tax, the items added up, or the cash given less the change.
 - **OCR as a swappable engine.** The worker talks to an engine interface (`engines/`: textract, tesseract, replay). When Academy blocked Textract, the fix was a Dockerfile and a deploy parameter, not a rewrite: the queue, checks, storage and emails did not change.
 - **One domain, no CORS, no circular dependencies.** CloudFront serves the site and the API. The upload bucket's name is built with `!Sub`, so the functions never reference the bucket resource (its CORS rule references CloudFront, which fronts the API, which depends on the functions).
 - **The template and the code can't drift.** A test reads `template.yaml` and checks that every route is implemented, and that retry counts, timeouts and the S3 prefix agree with the code; the local stack reads its routes from the same file.
@@ -167,6 +180,7 @@ cd frontend && npm test     # dashboard tests; npm run build type-checks
 ```
 
 - **Parsers:** Indian money and dates, GSTIN checksums, the classifier, Textract response handling (including the "Total Qty" decoy and CGST + SGST), the OCR heuristics and the cross-checks.
+- **Reader:** one rendered bill read plain, faded beside a scanner's black edge, half in shadow, under a white-on-dark heading, see-through and in 16 bits.
 - **API:** every route against moto: validation, quotas (both counters move together or not at all), pagination and cursor tampering, workspace isolation, corrections, reprocessing, deletion, statistics, SNS filter policies (including two workspaces sharing one email).
 - **Worker:** success, duplicate deliveries, leases, permanent and transient failures, the last-attempt path, S3 test events, foreign keys, deletion during processing.
 - **End to end:** a moto server over real HTTP: browser-style presigned POST → S3 notification → SQS → worker → DynamoDB → SNS delivered only to the right owner.
@@ -191,7 +205,7 @@ backend/src/parchi/    Lambda code: handlers/, extraction/, engines/ (textract, 
 backend/processor.Dockerfile  the worker's container image (Python + Tesseract)
 backend/tests/         pytest suite (moto, botocore Stubber, end to end over HTTP)
 frontend/              React + TypeScript + Vite dashboard (no UI kit)
-local/                 devstack.py (offline AWS), make_samples.py, evaluate.py
+local/                 devstack.py (offline AWS), make_samples.py, evaluate.py (samples), evaluate_receipts.py (real receipts)
 samples/               synthetic bills, ground truth, simulated Textract responses
 scripts/               demo.sh (offline demo), deploy.sh, academy-up.sh (Academy rebuild), teardown.sh
 docs/                  REPORT.md + PDF, DEMO.md, DEPLOY.md, architecture.png, screenshots/
@@ -205,7 +219,7 @@ The sample bills in [`samples/`](samples) and their Textract responses are **syn
 
 ## Limitations and next steps
 
-- Measure accuracy on a larger set of real bills, and compare Tesseract with Textract on an account that allows it.
+- The real receipts measured are Malaysian, and the GST rules have only met bills we drew ourselves. Real Indian bills with known answers come next, with Textract on the same bills on an account that allows it.
 - Textract's synchronous API reads one page; multi-page PDFs need `StartExpenseAnalysis` with an SNS completion notification.
 - Workspace keys instead of accounts; Cognito is the production answer.
 - The dashboard polls; API Gateway WebSockets would push updates instead.
